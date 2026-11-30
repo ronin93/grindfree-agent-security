@@ -2,7 +2,7 @@
 /**
  * GrindFree agent-security MCP (stdio).
  * Exposes PromptShield, CrawlSafe, ToolGuard, CommandGuard, MemoryGuard,
- * WireShield, DocShield, SafeRead (read, fetch, watch, search), DocRead, AskHuman, TrifectaGate and ShipCheck. Paid calls use the CALLER's
+ * WireShield, DocShield, SafeRead (read, fetch, watch, search), DocRead, AskHuman, TrifectaGate, ShipCheck and WalletWatch. Paid calls use the CALLER's
  * wallet via X402_PRIVATE_KEY / PRIVATE_KEY, or the caller's prepaid Ward Pass via WARD_PASS — never GrindFree keys.
  * Every paid call sends an Idempotency-Key and returns the Ward's delivery receipt (x402 #4392).
  *
@@ -113,7 +113,7 @@ async function postJson(url, body, { paid } = { paid: true }) {
 
 const server = new McpServer({
   name: "grindfree-agent-security",
-  version: "0.11.0",
+  version: "0.12.0",
 });
 
 server.tool(
@@ -595,6 +595,29 @@ server.tool(
     );
     return { content: [{ type: "text", text }] };
   }
+);
+
+const WW = "https://walletwatch.grindfree.net";
+const walletArgs = {
+  address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("EVM wallet address (0x + 40 hex)"),
+  chains: z.string().optional().describe("all (default) or a comma list of ethereum,base,arbitrum,optimism,polygon,bsc,avalanche"),
+  min_usd: z.number().min(0).optional().describe("Hide holdings worth less than this (counted as dust). Default 1"),
+  limit: z.number().int().min(1).max(200).optional().describe("Max holdings returned (1-200, default 50)"),
+  tokens: z.string().optional().describe("Optional extra tokens, comma list of chain:0xTokenAddress (max 20)"),
+};
+
+server.tool(
+  "walletwatch_balances",
+  "WalletWatch: multi-chain crypto wallet balances in one call. Native coins and ERC-20 tokens with USD values across Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain and Avalanche, read live on-chain. Total and per-chain USD, holdings with price source (Chainlink or deep Uniswap pool), exchange-wallet label and a snapshot_id. Pass since='last' to also get what changed. Paid x402 $0.01 USDC on Base.",
+  { ...walletArgs, since: z.string().optional().describe("'last' or a snapshot_id (ws_...) from an earlier response: also return what changed since then") },
+  async (args) => reply(await postJson(`${WW}/v1/wallet`, clean(args)))
+);
+
+server.tool(
+  "walletwatch_changes",
+  "WalletWatch: what changed in a crypto wallet since the last check. Tokens added, removed and changed with balance and USD deltas, plus the new total, across 7 EVM chains. Compares against since='last' (default: latest stored snapshot of the wallet) or a saved snapshot_id. For wallet watchers, copy-trading and treasury agents polling on a schedule. Paid x402 $0.01 USDC on Base.",
+  { ...walletArgs, since: z.string().optional().describe("'last' (default) or a snapshot_id (ws_...) from an earlier response") },
+  async (args) => reply(await postJson(`${WW}/v1/wallet/changes`, clean(args)))
 );
 
 server.tool(

@@ -1,6 +1,6 @@
 # @grindfree/agent-security-mcp
 
-stdio MCP server for **PromptShield**, **CrawlSafe**, **ToolGuard**, **CommandGuard**, **MemoryGuard**, **WireShield**, **DocShield**, **SafeRead**, **DocRead**, **AskHuman**, **TrifectaGate** and **ShipCheck** (23 tools).
+stdio MCP server for **PromptShield**, **CrawlSafe**, **ToolGuard**, **CommandGuard**, **MemoryGuard**, **WireShield**, **DocShield**, **SafeRead**, **DocRead**, **AskHuman**, **TrifectaGate**, **ShipCheck** and **WalletWatch** (27 tools).
 
 **Version 0.10.0** — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
 
@@ -54,6 +54,8 @@ Claude Desktop / Cursor MCP config example:
 | `saferead_search` | POST https://saferead.grindfree.net/v1/search | web search without prompt injection: ranked sources plus the top 3 pages read as clean Markdown, per-page injection flag; search results by You.com · $0.02/search |
 | `saferead_watch` | POST https://saferead.grindfree.net/v1/watch | daily change detection: pages read safely, returned as new / changed / unchanged with only added sections; page text never stored · $0.002/URL |
 | `shipcheck_scan` | POST https://shipcheck.grindfree.net/v1/check | agent-repo security check for CI: secrets, instruction-file injection, MCP config risks, risky commands, SARIF · $0.01/run |
+| `walletwatch_balances` | POST https://walletwatch.grindfree.net/v1/wallet | multi-chain crypto wallet balances with USD values (7 EVM chains, live on-chain, price source per holding, snapshot_id; since=last adds changes) · $0.01 |
+| `walletwatch_changes` | POST https://walletwatch.grindfree.net/v1/wallet/changes | what changed in a wallet since the last check: added/removed/changed tokens with USD deltas · $0.01 |
 | `grindfree_quote` | POST https://<service>.grindfree.net/quote | free: exact price and budget fit for planned calls · $0 |
 | `trifectagate_check` | POST https://trifectagate.grindfree.net/v1/check | session exfiltration gate before any outbound action: allow/review/block · $0.002 |
 | `grindfree_discovery` | (local unpaid probes) | well-known / 402 challenge summary |
