@@ -113,7 +113,7 @@ async function postJson(url, body, { paid } = { paid: true }) {
 
 const server = new McpServer({
   name: "grindfree-agent-security",
-  version: "0.13.0",
+  version: "0.13.1",
 });
 
 server.tool(

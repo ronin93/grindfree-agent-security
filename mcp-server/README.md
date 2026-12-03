@@ -2,7 +2,9 @@
 
 stdio MCP server for **PromptShield**, **CrawlSafe**, **ToolGuard**, **CommandGuard**, **MemoryGuard**, **WireShield**, **DocShield**, **SafeRead**, **DocRead**, **AskHuman**, **TrifectaGate**, **ShipCheck**, **WalletWatch** and **AddressCheck** (28 tools).
 
-**Version 0.10.0** — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
+> **What it does:** an MCP server that gives AI agents pay-per-call security checks and crypto wallet screening: prompt-injection screening, shell and SQL command safety before execution, safe web and PDF reading (hidden-text and injection removal), data-exfiltration gates, human-in-the-loop approval, multichain wallet balances, and EVM address screening (OFAC SDN sanctions, USDC/USDT freezes, sourced labels). No API keys; each call settles in USDC on Base via x402.
+
+**Version 0.13.1** — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
 
 Paid tool calls settle x402 (USDC on Base, $0.001–$0.03 per call) using **the caller's** wallet via `X402_PRIVATE_KEY` or `PRIVATE_KEY`. GrindFree keys are never used or accepted.
 

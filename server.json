@@ -2,30 +2,30 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ronin93/grindfree-agent-security",
   "title": "GrindFree Agent Security",
-  "description": "Pay-per-call agent security (x402): injection, tools, shell/SQL, memory, leaks, docs, safe reads",
+  "description": "Agent security + crypto wallet screening, pay-per-call x402: injection, shell/SQL, OFAC, wallets",
   "repository": {
     "url": "https://github.com/ronin93/grindfree-agent-security",
     "source": "github"
   },
-  "version": "0.13.0",
+  "version": "0.13.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@grindfree/agent-security-mcp",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "X402_PRIVATE_KEY",
-          "description": "Caller's own Base USDC EVM private key (0x…). Used only by the local MCP host to settle x402 payments. Never a GrindFree key; never commit this value. Optional if WARD_PASS is set.",
+          "description": "Caller's own Base USDC EVM private key (0x\u2026). Used only by the local MCP host to settle x402 payments. Never a GrindFree key; never commit this value. Optional if WARD_PASS is set.",
           "isRequired": false,
           "isSecret": true
         },
         {
           "name": "WARD_PASS",
-          "description": "Optional prepaid Ward Pass token (wp_…) from https://wardpass.grindfree.net: $1 = $1 of calls on every Ward, debited only on HTTP 200. Used instead of X402_PRIVATE_KEY when set.",
+          "description": "Optional prepaid Ward Pass token (wp_\u2026) from https://wardpass.grindfree.net: $1 = $1 of calls on every Ward, debited only on HTTP 200. Used instead of X402_PRIVATE_KEY when set.",
           "isRequired": false,
           "isSecret": true
         }
