@@ -2,7 +2,7 @@
 /**
  * GrindFree agent-security MCP (stdio).
  * Exposes PromptShield, CrawlSafe, ToolGuard, CommandGuard, MemoryGuard,
- * WireShield, DocShield, SafeRead (read, fetch, watch, search), DocRead, AskHuman, TrifectaGate, ShipCheck and WalletWatch. Paid calls use the CALLER's
+ * WireShield, DocShield, SafeRead (read, fetch, watch, search), DocRead, AskHuman, TrifectaGate, ShipCheck, WalletWatch and AddressCheck. Paid calls use the CALLER's
  * wallet via X402_PRIVATE_KEY / PRIVATE_KEY, or the caller's prepaid Ward Pass via WARD_PASS — never GrindFree keys.
  * Every paid call sends an Idempotency-Key and returns the Ward's delivery receipt (x402 #4392).
  *
@@ -113,7 +113,7 @@ async function postJson(url, body, { paid } = { paid: true }) {
 
 const server = new McpServer({
   name: "grindfree-agent-security",
-  version: "0.12.0",
+  version: "0.13.0",
 });
 
 server.tool(
@@ -618,6 +618,17 @@ server.tool(
   "WalletWatch: what changed in a crypto wallet since the last check. Tokens added, removed and changed with balance and USD deltas, plus the new total, across 7 EVM chains. Compares against since='last' (default: latest stored snapshot of the wallet) or a saved snapshot_id. For wallet watchers, copy-trading and treasury agents polling on a schedule. Paid x402 $0.01 USDC on Base.",
   { ...walletArgs, since: z.string().optional().describe("'last' (default) or a snapshot_id (ws_...) from an earlier response") },
   async (args) => reply(await postJson(`${WW}/v1/wallet/changes`, clean(args)))
+);
+
+const AC = "https://addresscheck.grindfree.net";
+server.tool(
+  "addresscheck_profile",
+  "AddressCheck: who is this EVM address? Entity type (exchange reserve wallet, token, DEX router or pool, bridge, contract, or EOA) with sourced labels, OFAC SDN and USDC/USDT issuer-freeze checks, first-seen window and sent-tx activity, across Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain and Avalanche. Every label has a source and a confidence level; unknown fields stay unknown. Paid x402 $0.02 USDC on Base.",
+  {
+    address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("EVM address (0x + 40 hex)"),
+    chains: z.string().optional().describe("all (default) or a comma list of ethereum,base,arbitrum,optimism,polygon,bsc,avalanche"),
+  },
+  async (args) => reply(await postJson(`${AC}/v1/address`, clean(args)))
 );
 
 server.tool(

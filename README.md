@@ -19,6 +19,7 @@ MCP server + client snippets for GrindFree’s pay-per-call agent security APIs 
 | **DocRead** | `POST https://docread.grindfree.net/v1/convert` (also `GET ?url=`) | $0.003 | Convert any document (PDF, DOCX, XLSX, PPTX, HTML, text; URL or upload) to clean Markdown for AI, with hidden text and prompt injections stripped and a removal report |
 | **AskHuman** | `POST https://askhuman.grindfree.net/v1/request` | $0.03 | Human-in-the-loop approval: one-tap approve/deny/edit link (ntfy, Slack, Discord, webhook); decision by poll, long-poll or signed callback; fails closed |
 | **ShipCheck** | `POST https://shipcheck.grindfree.net/v1/check` | $0.01 / run | One CI call for an agent repo: secrets, prompt injection in agent instructions, unpinned/poisoned MCP servers, risky commands; SARIF. [GitHub Action](actions/shipcheck/) |
+| **AddressCheck** | `GET/POST https://addresscheck.grindfree.net/v1/address` | $0.02 | Who is this EVM address? Entity type and sourced labels, OFAC SDN and USDC/USDT freeze checks, first-seen window and sent-tx activity, across 7 EVM chains; unknown fields stay unknown |
 | **WalletWatch** | `GET/POST https://walletwatch.grindfree.net/v1/wallet` (and `/v1/wallet/changes`) | $0.01 | Multi-chain crypto wallet balances with USD values across Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain and Avalanche, read live on-chain; price source per holding; `since=last` shows what changed |
 | **TrifectaGate** | `POST https://trifectagate.grindfree.net/v1/check` | $0.002 | Session exfiltration gate: private data + untrusted content + outbound action → allow / review / block (sticky per-session taint, URL smuggling, secrets in payload) |
 
@@ -99,6 +100,7 @@ Claude Desktop / Cursor-style config:
 - `saferead_watch` — check pages for changes on a schedule ($0.002 per URL): new / changed / unchanged, only added sections, injections removed
 - `shipcheck_scan` — agent-repo security check for CI ($0.01 per run): secrets, instruction-file injection, MCP config risks, risky commands; SARIF
 - `walletwatch_balances` — multi-chain wallet balances with USD values on 7 EVM chains ($0.01); `since=last` adds what changed
+- `addresscheck_profile` — who is this EVM address: sourced labels, OFAC SDN + issuer freezes, activity ($0.02)
 - `walletwatch_changes` — what changed in a wallet since the last check, with USD deltas ($0.01)
 - `grindfree_quote` — free price quote and budget fit for planned calls (no wallet needed)
 - `docread_convert` — convert PDF to Markdown (also DOCX/XLSX/PPTX/HTML; `url`, local `path`, base64 or inline content), injections stripped, with a removal report (max 3 MB)
