@@ -4,9 +4,9 @@ stdio MCP server for **PromptShield**, **CrawlSafe**, **ToolGuard**, **CommandGu
 
 > **What it does:** an MCP server that gives AI agents pay-per-call security checks and crypto wallet screening: prompt-injection screening, shell and SQL command safety before execution, safe web and PDF reading (hidden-text and injection removal), data-exfiltration gates, human-in-the-loop approval, multichain wallet balances, and EVM address screening (OFAC SDN sanctions, USDC/USDT freezes, sourced labels). No API keys; each call settles in USDC on Base via x402.
 
-**Version 0.13.1** — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
+**Version 0.13.2** — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
 
-Paid tool calls settle x402 (USDC on Base, $0.001–$0.03 per call) using **the caller's** wallet via `X402_PRIVATE_KEY` or `PRIVATE_KEY`. GrindFree keys are never used or accepted.
+Paid tool calls settle x402 (USDC on Base, $0.001–$0.03 per call) using **the caller's** wallet via `X402_PRIVATE_KEY` or `PRIVATE_KEY`, or a prepaid [Ward Pass](#ward-pass-prepay-once-no-wallet-signing-per-call) via `WARD_PASS`. GrindFree keys are never used or accepted.
 
 ## Run (npx / local)
 
@@ -62,6 +62,30 @@ Claude Desktop / Cursor MCP config example:
 | `grindfree_quote` | POST https://<service>.grindfree.net/quote | free: exact price and budget fit for planned calls · $0 |
 | `trifectagate_check` | POST https://trifectagate.grindfree.net/v1/check | session exfiltration gate before any outbound action: allow/review/block · $0.002 |
 | `grindfree_discovery` | (local unpaid probes) | well-known / 402 challenge summary |
+
+## Ward Pass: prepay once, no wallet signing per call
+
+Tired of signing every call? Buy a [Ward Pass](https://wardpass.grindfree.net): **one $1.00 x402 payment = $1.00 of calls on every Ward, at list price (zero markup)**. Calls are debited only on HTTP 200 and refunded automatically on any error; a retry is never charged twice. Only a SHA-256 of your token is stored.
+
+```bash
+# 1) buy once with the wardpass_buy tool (needs X402_PRIVATE_KEY once), or with any x402 client:
+curl -i -X POST https://wardpass.grindfree.net/v1/pass -H "Idempotency-Key: $(uuidgen)"   # 402 -> pay -> {"pass":"wp_..."}  (shown once, store it)
+# 2) from then on, no wallet key is needed:
+WARD_PASS=wp_... npx -y @grindfree/agent-security-mcp
+```
+
+Claude Desktop / Cursor config:
+
+```json
+{ "mcpServers": { "grindfree-agent-security": {
+  "command": "npx", "args": ["-y", "@grindfree/agent-security-mcp"],
+  "env": { "WARD_PASS": "wp_..." } } } }
+```
+
+- With `WARD_PASS` set, every paid tool sends `X-Ward-Pass` instead of a payment signature. If the pass is empty or invalid and `X402_PRIVATE_KEY` is also set, the call falls back to a normal x402 payment automatically.
+- Every tool call sends a fresh `Idempotency-Key`, so retries are replayed free (x402 #4367). Every paid 200 carries a delivery receipt (x402 #4392) that the tool result exposes as `receipt`.
+- `wardpass_balance` (free) shows the balance, call count and recent receipt IDs. `wardpass_buy` buys a pass or tops up an existing one (`existing_pass`).
+- Check the price of any call first with the free `grindfree_quote` tool.
 
 ## Daily safe digest recipe
 

@@ -45,7 +45,7 @@ Contact: [rob@grindfree.net](mailto:rob@grindfree.net) · [@grindfreelabs](https
 
 ## Install / run the MCP server (stdio)
 
-**MCP 0.13.1 (28 tools)** is on npm and the MCP Registry (`io.github.ronin93/grindfree-agent-security`):
+**MCP 0.13.2 (28 tools)** is on npm and the MCP Registry (`io.github.ronin93/grindfree-agent-security`):
 
 ```bash
 X402_PRIVATE_KEY=0xYOUR_BASE_USDC_PRIVATE_KEY npx -y @grindfree/agent-security-mcp

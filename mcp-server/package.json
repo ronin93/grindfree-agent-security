@@ -1,6 +1,6 @@
 {
   "name": "@grindfree/agent-security-mcp",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "description": "MCP server for AI agent security and crypto wallet screening over x402 (USDC on Base): prompt-injection screening, shell/SQL command safety, safe web and PDF reading, human approval, exfiltration gates, wallet balances, and OFAC sanctions / address labels. 28 tools, caller's wallet or prepaid Ward Pass; never GrindFree keys",
   "type": "module",
   "bin": {
@@ -90,7 +90,10 @@
     "ssrf",
     "safe-fetch",
     "tool-safety",
-    "agent-guardrails"
+    "agent-guardrails",
+    "prepaid-credit",
+    "x402-prepaid",
+    "delivery-receipt"
   ],
   "license": "MIT",
   "dependencies": {
