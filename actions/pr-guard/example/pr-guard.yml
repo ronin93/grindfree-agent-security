@@ -1,0 +1,20 @@
+# .github/workflows/pr-guard.yml
+name: GrindFree PR Guard
+on: [pull_request]
+permissions: { contents: read, security-events: write }
+jobs:
+  pr-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ronin93/grindfree-agent-security/actions/pr-guard@main
+        with:
+          # A DEDICATED Base wallet holding a little USDC, saved as a repository secret.
+          x402-private-key: ${{ secrets.GRINDFREE_X402_KEY }}
+          max-usd: "0.05"        # hard cap per run
+          fail-on: block         # or review
+          sql-dialect: postgres
+          sarif-file: pr-guard.sarif
+      - if: always() && hashFiles('pr-guard.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: pr-guard.sarif }

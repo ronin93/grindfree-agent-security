@@ -1,0 +1,37 @@
+name: integrations
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { dir: [integrations/ai-sdk, integrations/langchain, integrations/openai-agents, actions/pr-guard] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci --no-audit --no-fund
+        working-directory: ${{ matrix.dir }}
+      - run: npm test
+        working-directory: ${{ matrix.dir }}
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+        working-directory: integrations/python
+      - run: pytest -q
+        working-directory: integrations/python
+  pr-guard-dry-run:
+    # Dogfood: list what PR Guard would check on this PR. Dry run, so no key and no payment.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./actions/pr-guard
+        with: { dry-run: "true" }

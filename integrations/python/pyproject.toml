@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grindfree-integrations"
+version = "0.1.0"
+description = "GrindFree agent-security checks for CrewAI, LangChain (v1 agent middleware) and the OpenAI Agents SDK: prompt-injection screening, output leak scanning and tool-call gating. Pay per call in USDC on Base from your own wallet via x402."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "GrindFree", email = "rob@grindfree.net" }]
+keywords = ["crewai", "langchain", "openai-agents", "guardrails", "prompt-injection", "agent-security", "x402"]
+dependencies = ["grindfree-guard[x402] @ git+https://github.com/ronin93/grindfree-guard@45ef5f42c37c2da2ff402422b427a6567f766ffc#subdirectory=python"]
+
+[project.optional-dependencies]
+crewai = ["crewai>=1.0"]
+langchain = ["langchain>=1.0"]
+openai-agents = ["openai-agents>=0.3"]
+dev = ["pytest>=8", "crewai>=1.0", "langchain>=1.0", "openai-agents>=0.3"]
+
+[project.urls]
+Homepage = "https://github.com/ronin93/grindfree-agent-security/tree/main/integrations/python"
+Repository = "https://github.com/ronin93/grindfree-agent-security"
+Issues = "https://github.com/ronin93/grindfree-agent-security/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

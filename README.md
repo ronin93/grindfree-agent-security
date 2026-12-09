@@ -2,7 +2,49 @@
 
 [![ronin93/grindfree-agent-security MCP server](https://glama.ai/mcp/servers/ronin93/grindfree-agent-security/badges/score.svg)](https://glama.ai/mcp/servers/ronin93/grindfree-agent-security)
 
-MCP server + client snippets for GrindFree’s pay-per-call agent security APIs on **Base**:
+**Stop your AI agent from obeying hidden instructions, leaking secrets, or running `rm -rf ~` and `DROP TABLE`.** You drop in a security check and pay per call ($0.001–$0.002) in USDC from your own wallet. There's no account, no API key and no model to host.
+
+```bash
+npx -y @grindfree/agent-security-mcp          # MCP server (Claude, Cursor, any MCP host): 28 tools
+npm i @grindfree/ai-sdk-guard                 # or a framework adapter (below)
+```
+
+```ts
+import { wrapLanguageModel } from "ai";
+import { grindfreeMiddleware } from "@grindfree/ai-sdk-guard";
+
+// X402_PRIVATE_KEY = a dedicated Base wallet with a little USDC
+const model = wrapLanguageModel({ model: yourModel, middleware: grindfreeMiddleware() });
+// prompts + tool results → PromptShield (injection) · answers → WireShield (secrets, exfil links)
+```
+
+## Use it where you already build
+
+| | Install | Checks |
+|---|---|---|
+| **Vercel AI SDK** | [`npm i @grindfree/ai-sdk-guard`](integrations/ai-sdk) | Middleware: input injection, output leaks, tool gating |
+| **LangChain.js v1** | [`npm i @grindfree/langchain-guard`](integrations/langchain) | `createAgent` middleware: before/after model, wrap tool call |
+| **OpenAI Agents SDK** (JS) | [`npm i @grindfree/openai-agents-guard`](integrations/openai-agents) | Input, output and **tool** guardrails |
+| **CrewAI · LangChain (Py) · OpenAI Agents (Py)** | [`grindfree-integrations`](integrations/python) | Tool hooks, task guardrails, agent middleware |
+| **GitHub pull requests** | [`actions/pr-guard`](actions/pr-guard) | SQL migrations, shell scripts, `AGENTS.md` / prompt files: $0.001–$0.002 per file |
+| **CI agent-repo audit** | [`actions/shipcheck`](actions/shipcheck) | Secrets, MCP config pinning, instruction-file injection: $0.01 per run |
+| **Any MCP host** | `npx -y @grindfree/agent-security-mcp` | All Wards as MCP tools ([setup](#install--run-the-mcp-server-stdio)) |
+| **Plain HTTP** | [snippets](#http-snippets-no-mcp) | Any x402 client |
+
+## What this is (and isn't)
+
+- **Hosted, deterministic checks.** Rule engines that answer in milliseconds on the server and return a decision (`allow` / `review` / `deny`) with the reasons and rule codes. The adapters **enforce** that decision in your process and fail closed if the network or payment fails.
+- **Strong on known attack shapes:** destructive shell and SQL, exfiltration URLs, vendor-format secrets, hidden HTML and Unicode, instruction overrides.
+- **Not an ML classifier.** Paraphrased or non-English prompt injections can get past PromptShield. Use it as one layer, together with least-privilege tools.
+- **Your content goes to the API** to be checked. It's processed in memory and not stored. If you can't send a given piece of text to a third party, don't check it here.
+- **Pay as you go:** every call is an [x402](https://x402.org) payment from your wallet, and only successful calls are charged.
+
+⭐ **If this saved you from a bad tool call, please star the repo.** It's how other builders find it.
+
+
+## Services and prices
+
+Pay-per-call agent security APIs on **Base**:
 
 | Service | Endpoint | Price | What it does |
 |---|---|---|---|
@@ -38,6 +80,8 @@ MCP server + client snippets for GrindFree’s pay-per-call agent security APIs 
 
 - [Daily safe digest](examples/daily-safe-digest/) — watch 10 pages a day for ~$0.60/month; only changes, injections removed.
 - [ShipCheck on every PR](actions/shipcheck/) — $0.01 per pull request; annotations + SARIF.
+- [PR Guard](actions/pr-guard/) — check changed SQL migrations, shell scripts and agent prompt files, $0.001–$0.002 per file, hard `max-usd` cap.
+- [Framework integrations](integrations/) — Vercel AI SDK, LangChain (JS/Python), OpenAI Agents SDK (JS/Python), CrewAI.
 
 Contact: [rob@grindfree.net](mailto:rob@grindfree.net) · [@grindfreelabs](https://x.com/grindfreelabs)
 

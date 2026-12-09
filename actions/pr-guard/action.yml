@@ -1,0 +1,70 @@
+name: "GrindFree PR Guard"
+description: "Check SQL migrations, shell scripts and agent prompts/configs in a pull request with GrindFree CommandGuard and PromptShield. Pay per file ($0.001–$0.002 USDC on Base) from your own wallet via x402."
+author: "GrindFree"
+branding: { icon: "shield", color: "green" }
+inputs:
+  x402-private-key:
+    description: "Private key of a DEDICATED Base wallet holding a little USDC (store it as a repository secret). Not needed with dry-run."
+    required: false
+    default: ""
+  scope:
+    description: "changed (files changed in the PR, default) or all (every matching file in the repo)"
+    default: "changed"
+  fail-on:
+    description: "block (default: fail only on block findings) or review (also fail on warnings)"
+    default: "block"
+  max-calls:
+    description: "Most Ward calls per run (one call per file). Files past the cap are skipped with a warning."
+    default: "25"
+  max-usd:
+    description: "Most USDC to spend per run. Prices are read from each Ward's free 402 quote before paying."
+    default: "0.05"
+  dry-run:
+    description: "true = list what would be checked and what it would cost, pay nothing"
+    default: "false"
+  sql-paths:
+    description: "Globs (comma/newline separated) for SQL files. Default **/*.sql. Use none to skip SQL."
+    default: ""
+  shell-paths:
+    description: "Globs for shell scripts. Default **/*.sh, *.bash, *.zsh (+ files with a sh/bash shebang). Use none to skip."
+    default: ""
+  prompt-paths:
+    description: "Globs for agent prompts/configs. Default AGENTS.md, CLAUDE.md, .cursorrules, .cursor/rules, SKILL.md, copilot-instructions.md, *.prompt(.md), prompts/**. Use none to skip."
+    default: ""
+  ignore:
+    description: "Globs to skip"
+    default: ""
+  sql-dialect:
+    description: "postgres | mysql | mariadb | sqlite | mssql | snowflake | bigquery (optional)"
+    default: ""
+  sarif-file:
+    description: "Write SARIF 2.1.0 here (upload with github/codeql-action/upload-sarif). Empty = no SARIF."
+    default: ""
+outputs:
+  decision: { description: "pass or fail", value: "${{ steps.scan.outputs.decision }}" }
+  findings: { description: "number of findings", value: "${{ steps.scan.outputs.findings }}" }
+  spent-usd: { description: "USDC paid this run", value: "${{ steps.scan.outputs.spent-usd }}" }
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: 20 }
+    - shell: bash
+      run: cd "$GITHUB_ACTION_PATH" && npm ci --omit=dev --no-audit --no-fund --silent
+    - id: scan
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/scan.mjs"
+      env:
+        X402_PRIVATE_KEY: ${{ inputs.x402-private-key }}
+        PRG_SCOPE: ${{ inputs.scope }}
+        PRG_FAIL_ON: ${{ inputs.fail-on }}
+        PRG_MAX_CALLS: ${{ inputs.max-calls }}
+        PRG_MAX_USD: ${{ inputs.max-usd }}
+        PRG_DRY_RUN: ${{ inputs.dry-run }}
+        PRG_SQL_PATHS: ${{ inputs.sql-paths }}
+        PRG_SHELL_PATHS: ${{ inputs.shell-paths }}
+        PRG_PROMPT_PATHS: ${{ inputs.prompt-paths }}
+        PRG_IGNORE: ${{ inputs.ignore }}
+        PRG_SQL_DIALECT: ${{ inputs.sql-dialect }}
+        PRG_SARIF: ${{ inputs.sarif-file }}
+        PRG_BASE: ${{ github.event.pull_request.base.sha }}

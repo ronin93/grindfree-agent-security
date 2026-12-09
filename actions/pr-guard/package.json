@@ -1,0 +1,7 @@
+{
+  "name": "grindfree-pr-guard-action",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "@x402/evm": "^2.29.0", "@x402/fetch": "^2.29.0", "viem": "^2.57.16" }
+}
