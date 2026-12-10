@@ -11,7 +11,8 @@ import { Agent, run, tool } from "@openai/agents";
 import { z } from "zod";
 import { promptShieldGuardrail, wireShieldGuardrail, toolCallGuardrail, untrustedOutputGuardrail } from "@grindfree/openai-agents-guard";
 
-// export X402_PRIVATE_KEY=0x...  (a dedicated Base wallet with a little USDC; it pays per check)
+// export WARD_PASS=wp_...  (prepaid from any wallet at https://wardpass.grindfree.net/pay, no private key)
+// or export X402_PRIVATE_KEY=0x...  (a dedicated Base wallet with a little USDC; it pays per check)
 const fetchPage = tool({
   name: "fetch_page",
   description: "Fetch a web page",

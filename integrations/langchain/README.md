@@ -10,7 +10,8 @@ npm i @grindfree/langchain-guard
 import { createAgent } from "langchain";
 import { grindfreeMiddleware } from "@grindfree/langchain-guard";
 
-// export X402_PRIVATE_KEY=0x...  (a dedicated Base wallet with a little USDC; it pays per check)
+// export WARD_PASS=wp_...  (prepaid from any wallet at https://wardpass.grindfree.net/pay, no private key)
+// or export X402_PRIVATE_KEY=0x...  (a dedicated Base wallet with a little USDC; it pays per check)
 const agent = createAgent({
   model: "openai:gpt-4.1-mini",
   tools: [searchTool, shellTool, sqlTool],

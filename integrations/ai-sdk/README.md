@@ -12,7 +12,8 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { grindfreeMiddleware, guardTools } from "@grindfree/ai-sdk-guard";
 
-// export X402_PRIVATE_KEY=0x...  (a dedicated Base wallet with a little USDC; it pays per check)
+// export WARD_PASS=wp_...  (prepaid from any wallet at https://wardpass.grindfree.net/pay, no private key)
+// or export X402_PRIVATE_KEY=0x...  (a dedicated Base wallet with a little USDC; it pays per check)
 const model = wrapLanguageModel({ model: openai("gpt-4.1-mini"), middleware: grindfreeMiddleware() });
 
 const tools = guardTools(
@@ -44,7 +45,7 @@ const { text } = await generateText({ model, tools, prompt: userInput });
 
 ## How payment works
 
-Each check is an [x402](https://x402.org) call paid in USDC on Base from **your** wallet (`X402_PRIVATE_KEY`). There's no account, no API key and no subscription. Use a dedicated low-balance wallet. Pass `guardOptions: { fetch }` to use your own pre-wrapped x402 fetch, or a mock in tests.
+Each check is paid in USDC on Base, with no account, API key or subscription. Two options: a prepaid **Ward Pass** (`WARD_PASS=wp_...`, bought from any wallet at [wardpass.grindfree.net/pay](https://wardpass.grindfree.net/pay); no private key in your app; debited at list price only on success), or an [x402](https://x402.org) payment per call from **your** wallet (`X402_PRIVATE_KEY`; use a dedicated low-balance wallet). Set both and the pass is used first, with x402 as fallback. Pass `guardOptions: { fetch }` to use your own pre-wrapped x402 fetch, or a mock in tests.
 
 ## Honest limits
 

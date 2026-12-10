@@ -2,7 +2,9 @@
 
 [![ronin93/grindfree-agent-security MCP server](https://glama.ai/mcp/servers/ronin93/grindfree-agent-security/badges/score.svg)](https://glama.ai/mcp/servers/ronin93/grindfree-agent-security)
 
-**Stop your AI agent from obeying hidden instructions, leaking secrets, or running `rm -rf ~` and `DROP TABLE`.** You drop in a security check and pay per call ($0.001–$0.002) in USDC from your own wallet. There's no account, no API key and no model to host.
+**Stop your AI agent from obeying hidden instructions, leaking secrets, or running `rm -rf ~` and `DROP TABLE`.** You drop in a security check and pay per call ($0.001–$0.002) in USDC. There's no account, no API key and no model to host.
+
+**Two ways to pay, neither needs a signup:** a prepaid **Ward Pass** bought from any wallet (Coinbase, Exodus, MetaMask) at [wardpass.grindfree.net/pay](https://wardpass.grindfree.net/pay), so no private key ever goes in your app (`WARD_PASS=wp_...`), or per-call x402 from a dedicated Base wallet (`X402_PRIVATE_KEY`).
 
 ```bash
 npx -y @grindfree/agent-security-mcp          # MCP server (Claude, Cursor, any MCP host): 28 tools
@@ -13,7 +15,7 @@ npm i @grindfree/ai-sdk-guard                 # or a framework adapter (below)
 import { wrapLanguageModel } from "ai";
 import { grindfreeMiddleware } from "@grindfree/ai-sdk-guard";
 
-// X402_PRIVATE_KEY = a dedicated Base wallet with a little USDC
+// WARD_PASS=wp_... (prepaid, from wardpass.grindfree.net/pay) or X402_PRIVATE_KEY = a dedicated Base wallet
 const model = wrapLanguageModel({ model: yourModel, middleware: grindfreeMiddleware() });
 // prompts + tool results → PromptShield (injection) · answers → WireShield (secrets, exfil links)
 ```
@@ -37,7 +39,7 @@ const model = wrapLanguageModel({ model: yourModel, middleware: grindfreeMiddlew
 - **Strong on known attack shapes:** destructive shell and SQL, exfiltration URLs, vendor-format secrets, hidden HTML and Unicode, instruction overrides.
 - **Not an ML classifier.** Paraphrased or non-English prompt injections can get past PromptShield. Use it as one layer, together with least-privilege tools.
 - **Your content goes to the API** to be checked. It's processed in memory and not stored. If you can't send a given piece of text to a third party, don't check it here.
-- **Pay as you go:** every call is an [x402](https://x402.org) payment from your wallet, and only successful calls are charged.
+- **Pay as you go:** every call is paid from your Ward Pass balance or as an [x402](https://x402.org) payment from your wallet, and only successful calls are charged.
 
 ⭐ **If this saved you from a bad tool call, please star the repo.** It's how other builders find it.
 
@@ -92,8 +94,11 @@ Contact: [rob@grindfree.net](mailto:rob@grindfree.net) · [@grindfreelabs](https
 **MCP 0.13.2 (28 tools)** is on npm and the MCP Registry (`io.github.ronin93/grindfree-agent-security`):
 
 ```bash
-X402_PRIVATE_KEY=0xYOUR_BASE_USDC_PRIVATE_KEY npx -y @grindfree/agent-security-mcp
+WARD_PASS=wp_YOUR_PASS npx -y @grindfree/agent-security-mcp      # prepaid pass, no private key
+# or: X402_PRIVATE_KEY=0xYOUR_BASE_USDC_PRIVATE_KEY npx -y @grindfree/agent-security-mcp
 ```
+
+No x402 wallet set up? Buy a Ward Pass ($1 to $100) at **https://wardpass.grindfree.net/pay**: you send USDC on Base from any wallet app and get a `wp_` token once it confirms. Credit equals what you paid (zero markup).
 
 From source:
 
@@ -120,7 +125,7 @@ Claude Desktop / Cursor-style config:
       "command": "npx",
       "args": ["-y", "@grindfree/agent-security-mcp"],
       "env": {
-        "X402_PRIVATE_KEY": "0xYOUR_KEY"
+        "WARD_PASS": "wp_YOUR_PASS"
       }
     }
   }

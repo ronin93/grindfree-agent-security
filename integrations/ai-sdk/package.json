@@ -1,25 +1,63 @@
 {
   "name": "@grindfree/ai-sdk-guard",
-  "version": "0.1.0",
-  "description": "Vercel AI SDK middleware + tool wrapper: screen prompts for injection (PromptShield), scan model output for leaks and exfil links (WireShield), and gate tool calls (ToolGuard / CommandGuard) before they run. Pay per call in USDC on Base from your own wallet via x402.",
+  "version": "0.1.1",
+  "description": "Vercel AI SDK middleware + tool wrapper: screen prompts for injection (PromptShield), scan model output for leaks and exfil links (WireShield), and gate tool calls (ToolGuard / CommandGuard) before they run. Pay per call in USDC on Base: prepaid Ward Pass (no private key) or x402 from your own wallet.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist", "README.md", "LICENSE"],
-  "engines": { "node": ">=20" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsx --test test/*.test.ts",
     "prepublishOnly": "npm test && npm run build"
   },
-  "keywords": ["ai-sdk", "vercel-ai-sdk", "middleware", "guardrails", "prompt-injection", "llm-security", "agent-security", "data-exfiltration", "x402", "grindfree"],
+  "keywords": [
+    "ai-sdk",
+    "vercel-ai-sdk",
+    "middleware",
+    "guardrails",
+    "prompt-injection",
+    "llm-security",
+    "agent-security",
+    "data-exfiltration",
+    "x402",
+    "grindfree"
+  ],
   "license": "MIT",
   "author": "GrindFree",
-  "repository": { "type": "git", "url": "git+https://github.com/ronin93/grindfree-agent-security.git", "directory": "integrations/ai-sdk" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ronin93/grindfree-agent-security.git",
+    "directory": "integrations/ai-sdk"
+  },
   "homepage": "https://github.com/ronin93/grindfree-agent-security/tree/main/integrations/ai-sdk#readme",
-  "bugs": { "url": "https://github.com/ronin93/grindfree-agent-security/issues" },
-  "dependencies": { "@grindfree/guard": "^0.4.1" },
-  "peerDependencies": { "ai": ">=5" },
-  "devDependencies": { "ai": "^7.1.2", "@types/node": "^22.10.0", "tsx": "^4.19.2", "typescript": "^5.7.2", "zod": "^4.1.0" }
+  "bugs": {
+    "url": "https://github.com/ronin93/grindfree-agent-security/issues"
+  },
+  "dependencies": {
+    "@grindfree/guard": "^0.4.2"
+  },
+  "peerDependencies": {
+    "ai": ">=5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "ai": "^7.1.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "zod": "^4.1.0"
+  }
 }

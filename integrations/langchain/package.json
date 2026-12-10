@@ -1,21 +1,65 @@
 {
   "name": "@grindfree/langchain-guard",
-  "version": "0.1.0",
-  "description": "LangChain.js v1 agent middleware: screen user messages and tool results for prompt injection (PromptShield), scan model answers for leaks and exfil links (WireShield), and gate every tool call (ToolGuard / CommandGuard) before it runs. Pay per call in USDC on Base from your own wallet via x402.",
+  "version": "0.1.1",
+  "description": "LangChain.js v1 agent middleware: screen user messages and tool results for prompt injection (PromptShield), scan model answers for leaks and exfil links (WireShield), and gate every tool call (ToolGuard / CommandGuard) before it runs. Pay per call in USDC on Base: prepaid Ward Pass (no private key) or x402 from your own wallet.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist", "README.md", "LICENSE"],
-  "engines": { "node": ">=20" },
-  "scripts": { "build": "tsc -p tsconfig.json", "test": "tsx --test test/*.test.ts", "prepublishOnly": "npm test && npm run build" },
-  "keywords": ["langchain", "langchainjs", "langgraph", "middleware", "guardrails", "prompt-injection", "llm-security", "agent-security", "x402", "grindfree"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts",
+    "prepublishOnly": "npm test && npm run build"
+  },
+  "keywords": [
+    "langchain",
+    "langchainjs",
+    "langgraph",
+    "middleware",
+    "guardrails",
+    "prompt-injection",
+    "llm-security",
+    "agent-security",
+    "x402",
+    "grindfree"
+  ],
   "license": "MIT",
   "author": "GrindFree",
-  "repository": { "type": "git", "url": "git+https://github.com/ronin93/grindfree-agent-security.git", "directory": "integrations/langchain" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ronin93/grindfree-agent-security.git",
+    "directory": "integrations/langchain"
+  },
   "homepage": "https://github.com/ronin93/grindfree-agent-security/tree/main/integrations/langchain#readme",
-  "bugs": { "url": "https://github.com/ronin93/grindfree-agent-security/issues" },
-  "dependencies": { "@grindfree/guard": "^0.4.1" },
-  "peerDependencies": { "langchain": ">=1.0.0", "@langchain/core": ">=1.0.0" },
-  "devDependencies": { "langchain": "^1.6.11", "@langchain/core": "^1.5.3", "@types/node": "^22.10.0", "tsx": "^4.19.2", "typescript": "^5.7.2", "zod": "^4.1.0" }
+  "bugs": {
+    "url": "https://github.com/ronin93/grindfree-agent-security/issues"
+  },
+  "dependencies": {
+    "@grindfree/guard": "^0.4.2"
+  },
+  "peerDependencies": {
+    "langchain": ">=1.0.0",
+    "@langchain/core": ">=1.0.0"
+  },
+  "devDependencies": {
+    "langchain": "^1.6.11",
+    "@langchain/core": "^1.5.3",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "zod": "^4.1.0"
+  }
 }
