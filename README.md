@@ -7,7 +7,7 @@
 **Two ways to pay, neither needs a signup:** a prepaid **Ward Pass** bought from any wallet (Coinbase, Exodus, MetaMask) at [wardpass.grindfree.net/pay](https://wardpass.grindfree.net/pay), so no private key ever goes in your app (`WARD_PASS=wp_...`), or per-call x402 from a dedicated Base wallet (`X402_PRIVATE_KEY`).
 
 ```bash
-npx -y @grindfree/agent-security-mcp          # MCP server (Claude, Cursor, any MCP host): 28 tools
+npx -y @grindfree/agent-security-mcp@0.14.0   # MCP server (Claude, Cursor, any MCP host): 28 tools
 npm i @grindfree/ai-sdk-guard                 # or a framework adapter (below)
 ```
 
@@ -30,7 +30,7 @@ const model = wrapLanguageModel({ model: yourModel, middleware: grindfreeMiddlew
 | **CrewAI · LangChain (Py) · OpenAI Agents (Py)** | [`grindfree-integrations`](integrations/python) | Tool hooks, task guardrails, agent middleware |
 | **GitHub pull requests** | [`actions/pr-guard`](actions/pr-guard) | SQL migrations, shell scripts, `AGENTS.md` / prompt files: $0.001–$0.002 per file |
 | **CI agent-repo audit** | [`actions/shipcheck`](actions/shipcheck) | Secrets, MCP config pinning, instruction-file injection: $0.01 per run |
-| **Any MCP host** | `npx -y @grindfree/agent-security-mcp` | All Wards as MCP tools ([setup](#install--run-the-mcp-server-stdio)) |
+| **Any MCP host** | `npx -y @grindfree/agent-security-mcp@0.14.0` | All Wards as MCP tools ([setup](#install--run-the-mcp-server-stdio)) |
 | **Plain HTTP** | [snippets](#http-snippets-no-mcp) | Any x402 client |
 
 ## What this is (and isn't)
@@ -91,11 +91,11 @@ Contact: [rob@grindfree.net](mailto:rob@grindfree.net) · [@grindfreelabs](https
 
 ## Install / run the MCP server (stdio)
 
-**MCP 0.13.2 (28 tools)** is on npm and the MCP Registry (`io.github.ronin93/grindfree-agent-security`):
+**MCP 0.14.0 (28 tools)** is on npm and the MCP Registry (`io.github.ronin93/grindfree-agent-security`). 0.14.0 is a security-hardening release: payee- and price-pinned payments, opt-in sandboxed file reads, opt-in webhook hosts, a published shrinkwrap. See [mcp-server/CHANGELOG.md](mcp-server/CHANGELOG.md) for breaking changes and [the security defaults](mcp-server/README.md#security-defaults-014). Pin the version:
 
 ```bash
-WARD_PASS=wp_YOUR_PASS npx -y @grindfree/agent-security-mcp      # prepaid pass, no private key
-# or: X402_PRIVATE_KEY=0xYOUR_BASE_USDC_PRIVATE_KEY npx -y @grindfree/agent-security-mcp
+WARD_PASS=wp_YOUR_PASS npx -y @grindfree/agent-security-mcp@0.14.0      # prepaid pass, no private key
+# or a dedicated low-balance wallet: X402_PRIVATE_KEY=0xYOUR_BASE_USDC_PRIVATE_KEY npx -y @grindfree/agent-security-mcp@0.14.0
 ```
 
 No x402 wallet set up? Buy a Ward Pass ($1 to $100) at **https://wardpass.grindfree.net/pay**: you send USDC on Base from any wallet app and get a `wp_` token once it confirms. Credit equals what you paid (zero markup).
@@ -105,14 +105,14 @@ From source:
 ```bash
 git clone https://github.com/ronin93/grindfree-agent-security.git
 cd grindfree-agent-security/mcp-server
-npm install
+npm ci --workspaces=false
 ```
 
-Set the **caller’s** funded Base USDC key in the MCP host env (never commit it):
+Set the **caller’s** funded Base USDC key (a dedicated wallet holding only a few dollars) in the MCP host env (never commit it):
 
 ```bash
 export X402_PRIVATE_KEY=0xYOUR_BASE_USDC_PRIVATE_KEY
-# PRIVATE_KEY is also accepted
+# (the generic PRIVATE_KEY env is ignored since 0.14.0)
 node src/index.js
 ```
 
@@ -123,7 +123,7 @@ Claude Desktop / Cursor-style config:
   "mcpServers": {
     "grindfree-agent-security": {
       "command": "npx",
-      "args": ["-y", "@grindfree/agent-security-mcp"],
+      "args": ["-y", "@grindfree/agent-security-mcp@0.14.0"],
       "env": {
         "WARD_PASS": "wp_YOUR_PASS"
       }
@@ -140,7 +140,7 @@ Claude Desktop / Cursor-style config:
 - `commandguard_command` / `commandguard_sql` — check shell commands and SQL before running them
 - `memoryguard_screen` — check content before saving it to long-term memory
 - `wireshield_scan` — check agent output before rendering/sending it
-- `docshield_scan` — check a local file (`path`), base64 bytes, or HTML/Markdown for hidden instructions (max 3 MB)
+- `docshield_scan` — check a local file (`path`, only inside `GRINDFREE_FILE_ROOTS`), base64 bytes, or HTML/Markdown for hidden instructions (max 3 MB)
 - `saferead_read` — fetch a web page as clean Markdown with hidden text and prompt injections removed (honours robots.txt)
 - `saferead_fetch` — plain read: a web page as clean Markdown for $0.001, no injection screening (use `saferead_read` for untrusted pages)
 - `saferead_read_batch` — up to 10 web pages as clean Markdown in one call ($0.002 per URL, all-or-nothing)
@@ -152,7 +152,7 @@ Claude Desktop / Cursor-style config:
 - `addresscheck_profile` — who is this EVM address: sourced labels, OFAC SDN + issuer freezes, activity ($0.02)
 - `walletwatch_changes` — what changed in a wallet since the last check, with USD deltas ($0.01)
 - `grindfree_quote` — free price quote and budget fit for planned calls (no wallet needed)
-- `docread_convert` — convert PDF to Markdown (also DOCX/XLSX/PPTX/HTML; `url`, local `path`, base64 or inline content), injections stripped, with a removal report (max 3 MB)
+- `docread_convert` — convert PDF to Markdown (also DOCX/XLSX/PPTX/HTML; `url`, base64, inline content, or a local `path` inside `GRINDFREE_FILE_ROOTS`), injections stripped, with a removal report (max 3 MB)
 - `docread_tables` — extract tables from PDF/DOCX/XLSX/PPTX/HTML to typed JSON ($0.004)
 - `trifectagate_check` / `askhuman_request` / `askhuman_status` — exfiltration gate and human approval
 - `grindfree_discovery` — unpaid 402 / discovery probe (no spend)
@@ -167,12 +167,12 @@ Prefer not to sign every call? Buy a [Ward Pass](https://wardpass.grindfree.net)
 # buy once with the wardpass_buy tool (caller wallet), or any x402 client:
 curl -i -X POST https://wardpass.grindfree.net/v1/pass -H "Idempotency-Key: $(uuidgen)"   # → 402, pay, retry → {"pass":"wp_…"}
 # then run the MCP server (0.11.0+) with the pass instead of a wallet key
-WARD_PASS=wp_… npx -y @grindfree/agent-security-mcp
+WARD_PASS=wp_… npx -y @grindfree/agent-security-mcp@0.14.0
 ```
 
 - Every paid 200 carries a delivery receipt (x402 #4392): the tool result includes `receipt.delivery_receipt_sha256`, `delivery_body_sha256` and a free `receipt_url`.
 - Every tool call sends an `Idempotency-Key`, so a retry after a paid 200 is replayed and never charged twice (x402 #4367).
-- `wardpass_balance` (free) shows balance, calls and recent receipt IDs. If the pass runs out and `X402_PRIVATE_KEY` is set, calls fall back to normal x402.
+- `wardpass_balance` (free) shows balance, calls and recent receipt IDs. Since 0.14.0 an empty pass returns an error instead of silently paying from the wallet; set `GRINDFREE_PASS_FALLBACK=x402` to opt in to the fallback.
 
 ## Docker
 

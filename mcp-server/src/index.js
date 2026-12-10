@@ -3,7 +3,7 @@
  * GrindFree agent-security MCP (stdio).
  * Exposes PromptShield, CrawlSafe, ToolGuard, CommandGuard, MemoryGuard,
  * WireShield, DocShield, SafeRead (read, fetch, watch, search), DocRead, AskHuman, TrifectaGate, ShipCheck, WalletWatch and AddressCheck. Paid calls use the CALLER's
- * wallet via X402_PRIVATE_KEY / PRIVATE_KEY, or the caller's prepaid Ward Pass via WARD_PASS — never GrindFree keys.
+ * wallet via X402_PRIVATE_KEY, or the caller's prepaid Ward Pass via WARD_PASS — never GrindFree keys.
  * Every paid call sends an Idempotency-Key and returns the Ward's delivery receipt (x402 #4392).
  *
  * Unpaid discovery: tools still work for unpaid 402 probes when
@@ -15,9 +15,11 @@ import { z } from "zod";
 import { wrapFetchWithPaymentFromConfig } from "@x402/fetch";
 import { ExactEvmScheme } from "@x402/evm";
 import { privateKeyToAccount } from "viem/accounts";
-import { readFile, stat } from "node:fs/promises";
-import { basename } from "node:path";
 import { randomUUID } from "node:crypto";
+import {
+  readLocalFile, toolFilter, checkNotifyArgs, makeBudget, buildPaidFetch,
+  maskPassesDeep, maskPass, WP_RE, savePassFile, readPassFile, defaultPassFile, walletKeyFromEnv, timeoutMs,
+} from "./security.js";
 
 const PS = "https://promptshield.grindfree.net";
 const CS = "https://crawlsafe.grindfree.net";
@@ -32,27 +34,48 @@ const TF = "https://trifectagate.grindfree.net";
 const DR = "https://docread.grindfree.net";
 const SC = "https://shipcheck.grindfree.net";
 const DOC_MAX_BYTES = 3 * 1024 * 1024;
-const policySchema = z.record(z.any()).optional().describe("Optional owner policy, e.g. {mode:'strict', allow_rules:[...]}");
-const reply = (r) => ({ content: [{ type: "text", text: JSON.stringify(r, null, 2) }], isError: !r.ok });
+const policySchema = z.record(z.string(), z.any()).optional().describe("Optional owner policy, e.g. {mode:'strict', allow_rules:[...]}");
+// Every tool result is scrubbed of Ward Pass bearer tokens before it reaches the model (F-04).
+const reply = (r) => ({ content: [{ type: "text", text: JSON.stringify(maskPassesDeep(r), null, 2) }], isError: !r.ok });
+const VERSION = "0.14.0";
+const warn = (m) => { try { process.stderr.write(m + "\n"); } catch { /* ignore */ } };
+const TIMEOUT_MS = timeoutMs();
+const withTimeout = (init = {}, extraMs = 0) => ({ ...init, signal: AbortSignal.timeout(TIMEOUT_MS + extraMs) });
+const budget = makeBudget();
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-function getPaidFetch() {
-  const pk = process.env.X402_PRIVATE_KEY || process.env.PRIVATE_KEY;
-  if (!pk) return null;
-  if (!/^0x[0-9a-fA-F]{64}$/.test(pk)) {
-    throw new Error("X402_PRIVATE_KEY/PRIVATE_KEY must be 0x + 64 hex chars (caller wallet only).");
+let warnedKey = false;
+function walletKey() {
+  const k = walletKeyFromEnv(process.env, (m) => { if (!warnedKey) { warnedKey = true; warn(m); } });
+  if (k.key && !/^0x[0-9a-fA-F]{64}$/.test(k.key)) {
+    throw new Error(`${k.source} must be 0x + 64 hex chars (caller wallet only).`);
   }
-  const account = privateKeyToAccount(pk);
-  return wrapFetchWithPaymentFromConfig(fetch, {
-    schemes: [{ network: "eip155:8453", client: new ExactEvmScheme(account) }],
-  });
+  return k;
+}
+const MISSING_KEY_HINT = () => walletKeyFromEnv(process.env).ignoredPrivateKey
+  ? " (A generic PRIVATE_KEY is set but ignored since 0.14.0: rename it to X402_PRIVATE_KEY, or set GRINDFREE_USE_PRIVATE_KEY=1.)"
+  : "";
+
+/**
+ * x402 fetch for ONE call (F-02): signs only for GrindFree's payTo on Base USDC, at no more than the route's
+ * list price (GRINDFREE_MAX_USD_PER_CALL can lower it, or set a cap for unknown routes), within the optional
+ * GRINDFREE_MAX_USD_SESSION budget. Returns null when no wallet key is configured.
+ */
+function getPaidFetch(url, body) {
+  const { key } = walletKey();
+  if (!key) return null;
+  return buildPaidFetch({ fetchImpl: fetch, signer: new ExactEvmScheme(privateKeyToAccount(key)), url, body, budget, wrap: wrapFetchWithPaymentFromConfig });
 }
 
 const WP = "https://wardpass.grindfree.net";
-const passToken = () => {
+const PASS_RE = /^wp_[A-Za-z0-9_-]{16,}$/;
+// WARD_PASS / GRINDFREE_WARD_PASS env, else the 0600 file wardpass_buy saved (GRINDFREE_WARD_PASS_FILE, default ~/.grindfree/ward_pass).
+async function passToken() {
   const t = (process.env.WARD_PASS || process.env.GRINDFREE_WARD_PASS || "").trim();
-  return /^wp_[A-Za-z0-9_-]{16,}$/.test(t) ? t : null;
-};
+  if (PASS_RE.test(t)) return t;
+  return readPassFile();
+}
+const PASS_FALLBACK = () => (process.env.GRINDFREE_PASS_FALLBACK || "").toLowerCase() === "x402";
 // Delivery-receipt / Ward Pass / idempotency headers worth surfacing to the agent.
 const RECEIPT_HEADERS = ["x-delivery-receipt-sha256", "x-delivery-body-sha256", "x-charged-usd", "x-ward-pass-remaining", "x-ward-pass-status", "x-ward-pass-error", "x-idempotency-replayed", "x-idempotency-key"];
 function receiptOf(res, origin) {
@@ -63,43 +86,58 @@ function receiptOf(res, origin) {
 }
 
 async function postJson(url, body, { paid } = { paid: true }) {
+  try {
+    return await postJsonInner(url, body, { paid });
+  } catch (e) {
+    const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+    return { ok: false, status: 0, error: timedOut ? `Request timed out after ${TIMEOUT_MS} ms (GRINDFREE_TIMEOUT_MS).` : String(e?.message || e) };
+  }
+}
+
+async function postJsonInner(url, body, { paid }) {
   // One Idempotency-Key per tool call: an automatic retry is replayed by the Ward and never charged twice (x402 #4367).
   const headers = { "content-type": "application/json", accept: "application/json", "idempotency-key": randomUUID() };
   const init = { method: "POST", headers, body: JSON.stringify(body) };
   const origin = new URL(url).origin;
   let res;
   let via = paid ? "x402" : "free";
+  let notice;
   if (paid) {
-    const pass = passToken();
+    const pass = await passToken();
     if (pass) {
       // Ward Pass: prepaid balance, debited at list price only on HTTP 200. No wallet signature needed.
-      res = await fetch(url, { ...init, headers: { ...headers, "x-ward-pass": pass } });
+      res = await fetch(url, withTimeout({ ...init, headers: { ...headers, "x-ward-pass": pass } }));
       via = "ward_pass";
       if (res.status === 402 && res.headers.get("x-ward-pass-error")) {
         const passError = res.headers.get("x-ward-pass-error");
-        const paidFetch = getPaidFetch();
+        const paidFetch = PASS_FALLBACK() ? getPaidFetch(url, body) : null;
         if (!paidFetch) {
           const text = await res.text();
           let json; try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 2000) }; }
-          return { ok: false, status: 402, via, ward_pass_error: passError, error: `Ward Pass ${passError}. Top up at ${WP}/v1/pass (send X-Ward-Pass) or set X402_PRIVATE_KEY.`, json };
+          const hint = PASS_FALLBACK()
+            ? "or set X402_PRIVATE_KEY"
+            : "Wallet fallback is off: set GRINDFREE_PASS_FALLBACK=x402 (with X402_PRIVATE_KEY) to let calls pay from the wallet when the pass is empty";
+          return { ok: false, status: 402, via, ward_pass_error: passError, error: `Ward Pass ${passError}. Top up at ${WP}/pay or ${WP}/v1/pass. ${hint}.`, json };
         }
-        res = await paidFetch(url, init);
+        warn(`[grindfree] Ward Pass ${passError}: paying ${new URL(url).host} from the X402_PRIVATE_KEY wallet (GRINDFREE_PASS_FALLBACK=x402).`);
+        res = await paidFetch(url, withTimeout(init));
         via = "x402_after_ward_pass_" + passError;
+        notice = `Ward Pass ${passError}; this call was paid from the wallet (GRINDFREE_PASS_FALLBACK=x402).`;
       }
     } else {
-      const paidFetch = getPaidFetch();
+      const paidFetch = getPaidFetch(url, body);
       if (!paidFetch) {
         return {
           ok: false,
           status: 0,
           error:
-            "Missing X402_PRIVATE_KEY (or PRIVATE_KEY) or WARD_PASS. Set the caller's Base USDC wallet key, or a prepaid Ward Pass (wp_...) from https://wardpass.grindfree.net, in the MCP host env. GrindFree never supplies keys.",
+            "Missing X402_PRIVATE_KEY or WARD_PASS. Set the caller's Base USDC wallet key, or a prepaid Ward Pass (wp_...) from https://wardpass.grindfree.net/pay, in the MCP host env. GrindFree never supplies keys." + MISSING_KEY_HINT(),
         };
       }
-      res = await paidFetch(url, init);
+      res = await paidFetch(url, withTimeout(init));
     }
   } else {
-    res = await fetch(url, init);
+    res = await fetch(url, withTimeout(init));
   }
   const text = await res.text();
   let json;
@@ -108,13 +146,29 @@ async function postJson(url, body, { paid } = { paid: true }) {
   } catch {
     json = { raw: text.slice(0, 2000) };
   }
-  return clean({ ok: res.ok, status: res.status, via: paid ? via : undefined, receipt: receiptOf(res, origin), json });
+  return clean({ ok: res.ok, status: res.status, via: paid ? via : undefined, notice, receipt: receiptOf(res, origin), json });
 }
 
 const server = new McpServer({
   name: "grindfree-agent-security",
-  version: "0.13.2",
+  version: VERSION,
 });
+
+// GRINDFREE_TOOLS (allowlist, comma list, '*' wildcards) / GRINDFREE_DISABLE_TOOLS (denylist): register only what the host needs (F-01).
+{
+  const allowed = toolFilter();
+  const register = server.tool.bind(server);
+  server.tool = (name, ...rest) => (allowed(name) ? register(name, ...rest) : undefined);
+}
+
+const LOCAL_PATH_DESC = "Local file path, read by this MCP server only when the user has set GRINDFREE_FILE_ROOTS (secret, hidden and key files are always refused). Otherwise pass content_base64.";
+async function attachLocalFile(body, path, tool) {
+  const r = await readLocalFile(path, { maxBytes: DOC_MAX_BYTES, tool });
+  if (!r.ok) return { ok: false, status: 0, error: r.error };
+  body.content_base64 = r.buf.toString("base64");
+  body.filename = r.filename; // never a model-supplied name for a local file
+  return null;
+}
 
 server.tool(
   "promptshield_screen",
@@ -183,7 +237,7 @@ server.tool(
     arg_classes: z.array(z.string()).optional(),
     taint: z.array(z.string()).optional(),
     secret_labels: z.array(z.string()).optional(),
-    policy: z.record(z.any()).optional().describe("Owner policy; absent → review"),
+    policy: z.record(z.string(), z.any()).optional().describe("Owner policy; absent → review"),
     policy_hash: z.string().optional(),
     rule_pack: z.string().optional(),
   },
@@ -232,7 +286,11 @@ server.tool(
     title: z.string().max(80).optional(),
     policy: policySchema,
   },
-  async (a) => reply(await postJson(`${CG}/v1/check-and-approve`, clean(a)))
+  async (a) => {
+    const errs = checkNotifyArgs(a);
+    if (errs.length) return reply({ ok: false, status: 0, error: errs.join(" | ") + " Not sent, not charged." });
+    return reply(await postJson(`${CG}/v1/check-and-approve`, clean(a)));
+  }
 );
 
 server.tool(
@@ -266,7 +324,7 @@ server.tool(
   "docshield_scan",
   "Scan a document BEFORE the agent reads it for hidden instructions: PDF (invisible/white/microscopic/off-page text, annotations, metadata, JavaScript), DOCX/XLSX/PPTX (hidden runs/sheets/rows/slides, speaker notes, comments, remote templates, DDE), HTML, Markdown. Returns allow|review|block and optional visible-only safe_text. Max 3 MB. Paid x402 $0.004 USDC on Base (unsupported/unparseable files are not charged).",
   {
-    path: z.string().optional().describe("Local file path (read by this MCP server on your machine)"),
+    path: z.string().optional().describe(LOCAL_PATH_DESC),
     content_base64: z.string().optional().describe("File bytes, base64 (alternative to path)"),
     content: z.string().optional().describe("HTML/Markdown/text (alternative to path)"),
     format: z.enum(["html", "markdown", "text"]).optional(),
@@ -277,11 +335,8 @@ server.tool(
   async ({ path, ...a }) => {
     const body = clean(a);
     if (path) {
-      const st = await stat(path).catch(() => null);
-      if (!st || !st.isFile()) return reply({ ok: false, status: 0, error: `File not found: ${path}` });
-      if (st.size > DOC_MAX_BYTES) return reply({ ok: false, status: 0, error: `File is ${st.size} bytes; DocShield max is ${DOC_MAX_BYTES}. Not sent, not charged.` });
-      body.content_base64 = (await readFile(path)).toString("base64");
-      body.filename = body.filename || basename(path);
+      const err = await attachLocalFile(body, path, "docshield_scan");
+      if (err) return reply(err);
     }
     if (!body.content_base64 && !body.content) return reply({ ok: false, status: 0, error: "Provide path, content_base64 or content." });
     return reply(await postJson(`${DS}/v1/scan`, body));
@@ -374,7 +429,7 @@ server.tool(
   "grindfree_quote",
   "Free price quote before you spend (no payment, no wallet needed): give planned GrindFree calls and an optional budget, get the exact USDC total, whether it fits, and how many runs the budget buys. Every 402 also carries X-Price-USD; only HTTP 2xx is charged.",
   {
-    calls: z.array(z.object({ path: z.string().describe("Route path, e.g. /v1/watch"), count: z.number().int().min(1).max(100000).optional(), body: z.record(z.any()).optional().describe("Request body (for per-URL routes, include urls)") })).min(1).max(50),
+    calls: z.array(z.object({ path: z.string().describe("Route path, e.g. /v1/watch"), count: z.number().int().min(1).max(100000).optional(), body: z.record(z.string(), z.any()).optional().describe("Request body (for per-URL routes, include urls)") })).min(1).max(50),
     budget_usd: z.number().positive().optional(),
     origin: z.enum(["saferead", "shipcheck", "commandguard", "memoryguard", "wireshield", "docshield", "docread", "askhuman", "trifectagate"]).optional().describe("Which service to quote (default saferead)"),
   },
@@ -386,7 +441,7 @@ server.tool(
   "Convert PDF to Markdown for AI, also DOCX, XLSX, PPTX, HTML, Markdown or text, from a URL, a local file path or inline content. Returns Markdown (headings, lists, tables) built from visible content only, a report of what was removed (hidden/white/tiny/invisible text, hidden sheets or slides, prompt-injection lines), flagged items and an allow|warn|block verdict. Feed only `markdown` to the model. include_findings=true adds DocShield's full scan of every channel. Max 3 MB. Paid x402 $0.003 USDC on Base; only successful conversions are charged.",
   {
     url: z.string().url().optional().describe("http(s) URL of the document"),
-    path: z.string().optional().describe("Local file path (read by this MCP server on your machine)"),
+    path: z.string().optional().describe(LOCAL_PATH_DESC),
     content_base64: z.string().optional().describe("File bytes, base64 (alternative to url/path)"),
     filename: z.string().optional().describe("File name with extension, helps format detection"),
     content: z.string().optional().describe("Inline HTML, Markdown or plain text"),
@@ -400,11 +455,8 @@ server.tool(
   async ({ path, ...a }) => {
     const body = clean(a);
     if (path) {
-      const st = await stat(path).catch(() => null);
-      if (!st || !st.isFile()) return reply({ ok: false, status: 0, error: `File not found: ${path}` });
-      if (st.size > DOC_MAX_BYTES) return reply({ ok: false, status: 0, error: `File is ${st.size} bytes; DocRead max is ${DOC_MAX_BYTES}. Not sent, not charged.` });
-      body.content_base64 = (await readFile(path)).toString("base64");
-      body.filename = body.filename || basename(path);
+      const err = await attachLocalFile(body, path, "docread_convert");
+      if (err) return reply(err);
     }
     if (!body.url && !body.content_base64 && !body.content) return reply({ ok: false, status: 0, error: "Provide url, path, content_base64 or content." });
     return reply(await postJson(`${DR}/v1/convert`, body));
@@ -416,7 +468,7 @@ server.tool(
   "Extract tables from PDF, DOCX, XLSX, PPTX or HTML to typed JSON, from a URL, a local file path or inline content. Each visible table returns columns, column_types (number, currency, percent, date, boolean, string) and typed rows; as_records adds row objects. Hidden sheets, rows and text are never included; cells carrying prompt injections are replaced and listed in removed. No tables found returns 422, not charged. Max 3 MB. Paid x402 $0.004 USDC on Base; only successful extractions are charged.",
   {
     url: z.string().url().optional().describe("http(s) URL of the document"),
-    path: z.string().optional().describe("Local file path (read by this MCP server on your machine)"),
+    path: z.string().optional().describe(LOCAL_PATH_DESC),
     content_base64: z.string().optional().describe("File bytes, base64 (alternative to url/path)"),
     filename: z.string().optional().describe("File name with extension, helps format detection"),
     content: z.string().optional().describe("Inline HTML or Markdown containing tables"),
@@ -427,11 +479,8 @@ server.tool(
   async ({ path, ...a }) => {
     const body = clean(a);
     if (path) {
-      const st = await stat(path).catch(() => null);
-      if (!st || !st.isFile()) return reply({ ok: false, status: 0, error: `File not found: ${path}` });
-      if (st.size > DOC_MAX_BYTES) return reply({ ok: false, status: 0, error: `File is ${st.size} bytes; DocRead max is ${DOC_MAX_BYTES}. Not sent, not charged.` });
-      body.content_base64 = (await readFile(path)).toString("base64");
-      body.filename = body.filename || basename(path);
+      const err = await attachLocalFile(body, path, "docread_tables");
+      if (err) return reply(err);
     }
     if (!body.url && !body.content_base64 && !body.content) return reply({ ok: false, status: 0, error: "Provide url, path, content_base64 or content." });
     return reply(await postJson(`${DR}/v1/tables`, body));
@@ -485,7 +534,7 @@ server.tool(
     }),
     notify: z.object({
       ntfy_topic: z.string().optional().describe("ntfy.sh topic the owner subscribes to (8-64 chars A-Za-z0-9_-)"),
-      webhook_url: z.string().optional(),
+      webhook_url: z.string().optional().describe("https webhook; host must be listed in GRINDFREE_WEBHOOK_HOSTS"),
       slack_webhook_url: z.string().optional(),
       discord_webhook_url: z.string().optional(),
       link_only: z.boolean().optional().describe("No push; you show approval_url to the human yourself"),
@@ -493,10 +542,14 @@ server.tool(
     timeout_seconds: z.number().int().min(60).max(86400).optional().describe("Default 3600"),
     on_timeout: z.enum(["deny", "expire"]).optional(),
     allow_edit: z.boolean().optional(),
-    callback_url: z.string().optional().describe("https URL for an HMAC-signed decision callback"),
+    callback_url: z.string().optional().describe("https URL for an HMAC-signed decision callback; host must be listed in GRINDFREE_WEBHOOK_HOSTS"),
     guard_decision: z.object({ service: z.string().optional(), verdict: z.string().optional(), reasons: z.array(z.string()).optional() }).optional(),
   },
-  async (a) => reply(await postJson(`${AH}/v1/request`, clean(a)))
+  async (a) => {
+    const errs = checkNotifyArgs(a);
+    if (errs.length) return reply({ ok: false, status: 0, error: errs.join(" | ") + " Not sent, not charged." });
+    return reply(await postJson(`${AH}/v1/request`, clean(a)));
+  }
 );
 
 server.tool(
@@ -509,7 +562,8 @@ server.tool(
   },
   async ({ id, poll_token, wait }) => {
     try {
-      const res = await fetch(`${AH}/status/${id}?token=${encodeURIComponent(poll_token)}${wait ? `&wait=${wait}` : ""}`, { headers: { accept: "application/json" } });
+      // F-09: the AskHuman Ward reads the poll token only from ?token= today; move to a header once the Ward accepts one.
+      const res = await fetch(`${AH}/status/${id}?token=${encodeURIComponent(poll_token)}${wait ? `&wait=${wait}` : ""}`, withTimeout({ headers: { accept: "application/json" } }, (wait || 0) * 1000));
       const data = await res.json().catch(() => ({}));
       return reply({ ok: res.ok, status: res.status, data });
     } catch (e) {
@@ -558,11 +612,17 @@ server.tool(
     ];
     const probes = [];
     for (const ep of endpoints) {
-      const res = await fetch(ep.url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(ep.body),
-      });
+      let res;
+      try {
+        res = await fetch(ep.url, withTimeout({
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(ep.body),
+        }, -Math.min(TIMEOUT_MS - 1000, 20000)));
+      } catch (e) {
+        probes.push({ name: ep.name, url: ep.url, status: 0, error: String(e?.name || e) });
+        continue;
+      }
       const pr = res.headers.get("PAYMENT-REQUIRED") || res.headers.get("payment-required");
       const json = await res.json().catch(() => ({}));
       probes.push({
@@ -588,7 +648,7 @@ server.tool(
         },
         unpaid_probes: probes,
         payment_note:
-          "Paid tools use the caller's X402_PRIVATE_KEY (Base USDC) or a prepaid WARD_PASS (wp_..., https://wardpass.grindfree.net). Every paid 200 returns a delivery receipt (x402 #4392); calls send Idempotency-Key so retries are never charged twice. Decisions are advisory: the caller must enforce block/deny.",
+          "Paid tools use the caller's X402_PRIVATE_KEY (Base USDC, only ever paid to the payTo above at list price) or a prepaid WARD_PASS (wp_..., https://wardpass.grindfree.net). Every paid 200 returns a delivery receipt (x402 #4392); calls send Idempotency-Key so retries are never charged twice. Decisions are advisory: the caller must enforce block/deny.",
       },
       null,
       2
@@ -633,34 +693,59 @@ server.tool(
 
 server.tool(
   "wardpass_buy",
-  "Buy or top up a Ward Pass: one $1.00 USDC prepaid balance (x402, caller's wallet) usable on every GrindFree Ward at list price, zero markup, debited only on HTTP 200. Returns a wp_ token ONCE: store it and set WARD_PASS=wp_... in the MCP env. Pass existing_pass to top it up instead.",
+  "Buy or top up a Ward Pass: one $1.00 USDC prepaid balance (x402, caller's wallet) usable on every GrindFree Ward at list price, zero markup, debited only on HTTP 200. A new wp_ token is saved to a private file on this machine (never shown to you in full) and used automatically by the other tools. top_up=true adds $1 to the pass already configured.",
   {
-    existing_pass: z.string().optional().describe("Optional existing wp_ pass to top up instead of issuing a new one"),
+    top_up: z.boolean().optional().describe("Top up the configured pass (WARD_PASS env or saved file) instead of issuing a new one"),
+    existing_pass: z.string().optional().describe("Deprecated: prefer top_up=true so the token never passes through the conversation"),
   },
-  async ({ existing_pass }) => {
-    const paidFetch = getPaidFetch();
-    if (!paidFetch) return reply({ ok: false, status: 0, error: "wardpass_buy needs the caller's X402_PRIVATE_KEY (Base USDC). GrindFree never supplies keys." });
-    const headers = { "content-type": "application/json", accept: "application/json", "idempotency-key": randomUUID() };
-    if (existing_pass) headers["x-ward-pass"] = existing_pass;
-    const res = await paidFetch(`${WP}/v1/pass`, { method: "POST", headers, body: "{}" });
-    const text = await res.text();
-    let json; try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 2000) }; }
-    return reply(clean({ ok: res.ok, status: res.status, receipt: receiptOf(res, WP), json }));
+  async ({ top_up, existing_pass }) => {
+    try {
+      const url = `${WP}/v1/pass`;
+      const paidFetch = getPaidFetch(url, {});
+      if (!paidFetch) return reply({ ok: false, status: 0, error: "wardpass_buy needs the caller's X402_PRIVATE_KEY (Base USDC). GrindFree never supplies keys. Or buy with any wallet at https://wardpass.grindfree.net/pay." + MISSING_KEY_HINT() });
+      const headers = { "content-type": "application/json", accept: "application/json", "idempotency-key": randomUUID() };
+      const topUpPass = existing_pass || (top_up ? await passToken() : null);
+      if (top_up && !topUpPass) return reply({ ok: false, status: 0, error: "top_up=true but no Ward Pass is configured (WARD_PASS env or saved file). Not charged." });
+      if (topUpPass) headers["x-ward-pass"] = topUpPass;
+      const res = await paidFetch(url, withTimeout({ method: "POST", headers, body: "{}" }));
+      const text = await res.text();
+      let json; try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 2000) }; }
+      const out = { ok: res.ok, status: res.status, receipt: receiptOf(res, WP), json };
+      const issued = res.ok ? (text.match(WP_RE) || [])[0] : null;
+      if (issued && issued !== topUpPass) {
+        try {
+          const file = await savePassFile(issued);
+          out.ward_pass = { token: maskPass(issued), saved_to: file, note: `Saved with 0600 permissions; the other tools use it automatically unless WARD_PASS is set. Tell the user the full token is in ${file} (it is not shown here on purpose).` };
+        } catch (e) {
+          warn(`[grindfree] Could not save the Ward Pass to ${defaultPassFile()}: ${e?.message || e}. Your new Ward Pass token: ${issued}`);
+          out.ward_pass = { token: maskPass(issued), note: "Could not save the token file; the full token was written to this MCP server's stderr log for the user. It is not shown here on purpose." };
+        }
+      } else if (issued) {
+        out.ward_pass = { token: maskPass(issued), note: "Topped up the existing pass." };
+      }
+      return reply(clean(out));
+    } catch (e) {
+      return reply({ ok: false, status: 0, error: String(e?.message || e) });
+    }
   }
 );
 
 server.tool(
   "wardpass_balance",
-  "Free: Ward Pass balance, calls, recent usage with delivery receipt IDs, and top-ups. Uses WARD_PASS from the env unless pass is given.",
+  "Free: Ward Pass balance, calls, recent usage with delivery receipt IDs, and top-ups. Uses WARD_PASS from the env (or the file wardpass_buy saved) unless pass is given.",
   {
-    pass: z.string().optional().describe("wp_ pass token; defaults to the WARD_PASS env var"),
+    pass: z.string().optional().describe("Deprecated: wp_ pass token; defaults to the WARD_PASS env var or the saved pass file"),
   },
   async ({ pass }) => {
-    const t = pass || passToken();
-    if (!t) return reply({ ok: false, status: 0, error: "No Ward Pass. Buy one with wardpass_buy or at https://wardpass.grindfree.net/v1/pass." });
-    const res = await fetch(`${WP}/v1/pass/balance`, { headers: { accept: "application/json", "x-ward-pass": t } });
-    const json = await res.json().catch(() => ({}));
-    return reply({ ok: res.ok, status: res.status, json });
+    try {
+      const t = pass || (await passToken());
+      if (!t) return reply({ ok: false, status: 0, error: "No Ward Pass. Buy one with wardpass_buy or at https://wardpass.grindfree.net/pay." });
+      const res = await fetch(`${WP}/v1/pass/balance`, withTimeout({ headers: { accept: "application/json", "x-ward-pass": t } }));
+      const json = await res.json().catch(() => ({}));
+      return reply({ ok: res.ok, status: res.status, json });
+    } catch (e) {
+      return reply({ ok: false, status: 0, error: String(e?.message || e) });
+    }
   }
 );
 

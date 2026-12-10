@@ -4,17 +4,19 @@ stdio MCP server for **PromptShield**, **CrawlSafe**, **ToolGuard**, **CommandGu
 
 > **What it does:** an MCP server that gives AI agents pay-per-call security checks and crypto wallet screening: prompt-injection screening, shell and SQL command safety before execution, safe web and PDF reading (hidden-text and injection removal), data-exfiltration gates, human-in-the-loop approval, multichain wallet balances, and EVM address screening (OFAC SDN sanctions, USDC/USDT freezes, sourced labels). No API keys; each call settles in USDC on Base via x402.
 
-**Version 0.13.2** — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
+**Version 0.14.0** (security hardening release, see [CHANGELOG](CHANGELOG.md) and [Security](#security-defaults-014)) — on npm (`@grindfree/agent-security-mcp`) and the MCP Registry (`io.github.ronin93/grindfree-agent-security`).
 
-Paid tool calls settle x402 (USDC on Base, $0.001–$0.03 per call) using **the caller's** wallet via `X402_PRIVATE_KEY` or `PRIVATE_KEY`, or a prepaid [Ward Pass](#ward-pass-prepay-once-no-wallet-signing-per-call) via `WARD_PASS`. GrindFree keys are never used or accepted.
+Paid tool calls settle x402 (USDC on Base, $0.001–$0.03 per call) using **the caller's** wallet via `X402_PRIVATE_KEY` (use a dedicated wallet holding only a few dollars of USDC), or a prepaid [Ward Pass](#ward-pass-prepay-once-no-wallet-signing-per-call) via `WARD_PASS`. GrindFree keys are never used or accepted.
 
 ## Run (npx / local)
 
+Pin the version (each `npx` run otherwise picks up whatever is newest). The package ships an `npm-shrinkwrap.json`, so its whole dependency tree is locked too.
+
 ```bash
-X402_PRIVATE_KEY=0xYOUR_BASE_USDC_KEY npx -y @grindfree/agent-security-mcp
-# or, from this package directory after npm install
-X402_PRIVATE_KEY=0xYOUR_BASE_USDC_KEY npx grindfree-agent-security-mcp
-# or
+WARD_PASS=wp_YOUR_PASS npx -y @grindfree/agent-security-mcp@0.14.0          # prepaid pass, no private key (recommended)
+# or a DEDICATED low-balance Base wallet:
+X402_PRIVATE_KEY=0xYOUR_BASE_USDC_KEY npx -y @grindfree/agent-security-mcp@0.14.0
+# or, from this package directory after npm ci
 node src/index.js
 ```
 
@@ -25,8 +27,8 @@ Claude Desktop / Cursor MCP config example:
   "mcpServers": {
     "grindfree-agent-security": {
       "command": "npx",
-      "args": ["-y", "@grindfree/agent-security-mcp"],
-      "env": { "X402_PRIVATE_KEY": "0xYOUR_KEY" }
+      "args": ["-y", "@grindfree/agent-security-mcp@0.14.0"],
+      "env": { "WARD_PASS": "wp_YOUR_PASS" }
     }
   }
 }
@@ -44,11 +46,11 @@ Claude Desktop / Cursor MCP config example:
 | `commandguard_sql` | POST https://commandguard.grindfree.net/v1/sql | SQL check before execution (read_only, protected tables) · $0.001 |
 | `memoryguard_screen` | POST https://memoryguard.grindfree.net/v1/screen | screen before writing to agent memory · $0.002 |
 | `wireshield_scan` | POST https://wireshield.grindfree.net/v1/scan | outbound leak check on agent output · $0.002 |
-| `docshield_scan` | POST https://docshield.grindfree.net/v1/scan | hidden instructions in PDF/Office/HTML/MD; `path` reads a local file · $0.004 |
+| `docshield_scan` | POST https://docshield.grindfree.net/v1/scan | hidden instructions in PDF/Office/HTML/MD; `path` reads a local file inside `GRINDFREE_FILE_ROOTS` · $0.004 |
 | `saferead_read` | POST https://saferead.grindfree.net/v1/read | fetch a URL as clean Markdown with hidden text + prompt injections removed/flagged; honours robots.txt; SSRF-guarded · $0.002 (only successful reads charged) |
 | `saferead_fetch` | POST https://saferead.grindfree.net/v1/fetch | plain read: URL as clean Markdown, no injection screening (use `saferead_read` for untrusted pages); honours robots.txt · $0.001 |
 | `saferead_read_batch` | POST https://saferead.grindfree.net/v1/read-batch | up to 10 URLs as clean Markdown in one call; all-or-nothing (any failure → 424, not charged) · $0.002 per URL |
-| `docread_convert` | POST https://docread.grindfree.net/v1/convert | convert PDF to Markdown (also DOCX/XLSX/PPTX/HTML/TXT; url, local path or base64), hidden text + injections removed; `include_findings` adds DocShield's full scan · $0.003 |
+| `docread_convert` | POST https://docread.grindfree.net/v1/convert | convert PDF to Markdown (also DOCX/XLSX/PPTX/HTML/TXT; url, base64, or a local path inside `GRINDFREE_FILE_ROOTS`), hidden text + injections removed; `include_findings` adds DocShield's full scan · $0.003 |
 | `docread_tables` | POST https://docread.grindfree.net/v1/tables | tables in PDF/DOCX/XLSX/PPTX/HTML → typed JSON (columns, column types, rows); injected cells replaced · $0.004 |
 | `askhuman_request` | POST https://askhuman.grindfree.net/v1/request | ask the human owner to approve/deny/edit one action (ntfy, Slack, Discord, webhook or link) · $0.03 |
 | `askhuman_status` | GET https://askhuman.grindfree.net/status/{id} | decision for a request; long-poll with wait · free |
@@ -71,21 +73,43 @@ Tired of signing every call? Buy a [Ward Pass](https://wardpass.grindfree.net): 
 # 1) buy once with the wardpass_buy tool (needs X402_PRIVATE_KEY once), or with any x402 client:
 curl -i -X POST https://wardpass.grindfree.net/v1/pass -H "Idempotency-Key: $(uuidgen)"   # 402 -> pay -> {"pass":"wp_..."}  (shown once, store it)
 # 2) from then on, no wallet key is needed:
-WARD_PASS=wp_... npx -y @grindfree/agent-security-mcp
+WARD_PASS=wp_... npx -y @grindfree/agent-security-mcp@0.14.0
 ```
 
 Claude Desktop / Cursor config:
 
 ```json
 { "mcpServers": { "grindfree-agent-security": {
-  "command": "npx", "args": ["-y", "@grindfree/agent-security-mcp"],
+  "command": "npx", "args": ["-y", "@grindfree/agent-security-mcp@0.14.0"],
   "env": { "WARD_PASS": "wp_..." } } } }
 ```
 
-- With `WARD_PASS` set, every paid tool sends `X-Ward-Pass` instead of a payment signature. If the pass is empty or invalid and `X402_PRIVATE_KEY` is also set, the call falls back to a normal x402 payment automatically.
+- With `WARD_PASS` set, every paid tool sends `X-Ward-Pass` instead of a payment signature. If the pass is empty or invalid, the call fails with the pass error. To let it fall back to a wallet payment instead, set `GRINDFREE_PASS_FALLBACK=x402` together with `X402_PRIVATE_KEY` (the result then says so in `notice`, and the server logs it to stderr).
+- `wardpass_buy` saves a new token to `~/.grindfree/ward_pass` (mode 0600; override with `GRINDFREE_WARD_PASS_FILE`) and returns only `wp_…last4` to the model. The other tools use that file automatically when `WARD_PASS` is not set.
 - Every tool call sends a fresh `Idempotency-Key`, so retries are replayed free (x402 #4367). Every paid 200 carries a delivery receipt (x402 #4392) that the tool result exposes as `receipt`.
-- `wardpass_balance` (free) shows the balance, call count and recent receipt IDs. `wardpass_buy` buys a pass or tops up an existing one (`existing_pass`).
+- `wardpass_balance` (free) shows the balance, call count and recent receipt IDs. `wardpass_buy` buys a pass or tops up the configured one (`top_up: true`).
 - Check the price of any call first with the free `grindfree_quote` tool.
+
+## Security defaults (0.14+)
+
+This server holds a payment credential and has tools that read local files, fetch URLs and post to webhooks, so it is locked down by default:
+
+| Env var | Default | What it does |
+|---|---|---|
+| `GRINDFREE_FILE_ROOTS` | unset = **local `path` input disabled** | Folders (`:`-separated; `;` on Windows) that `docshield_scan`, `docread_convert` and `docread_tables` may read. Paths are resolved with `realpath` and must stay inside a root (symlinks can't escape). Secret, hidden and key files (`.ssh`, `.aws`, `.gnupg`, `.env*`, `.npmrc`, `.netrc`, `id_*`, `*.pem`, `*.key`, wallets, keychains…) are refused even inside a root. The uploaded filename is always the real file's name. Without roots, pass `content_base64` or `content`. |
+| `GRINDFREE_ALLOW_DOTFILES` | off | `1` allows hidden path segments inside roots (known secret names stay blocked). |
+| `GRINDFREE_TOOLS` | all tools | Comma allowlist of tools to register, `*` wildcards (e.g. `promptshield_*,commandguard_*`). `GRINDFREE_DISABLE_TOOLS` is the denylist. |
+| `GRINDFREE_WEBHOOK_HOSTS` | unset = only ntfy, Slack, Discord or link_only | Hosts allowed for AskHuman / CommandGuard `notify.webhook_url` and `callback_url` (`hooks.example.com`, `*.example.com`, or `*` for any public https host). Always https, never private/local IPs. |
+| `GRINDFREE_MAX_USD_PER_CALL` | each route's list price | Lowers the per-call payment cap, or sets one for routes this version doesn't know. |
+| `GRINDFREE_MAX_USD_SESSION` | unlimited | Total x402 spend cap for the server process. |
+| `GRINDFREE_PASS_FALLBACK` | off | `x402` lets an empty/invalid Ward Pass fall back to wallet payment. |
+| `GRINDFREE_TIMEOUT_MS` | 30000 | Per-request timeout. |
+
+**Payment policy.** The x402 client only signs payments to GrindFree's `payTo` `0xe4b5827994B7B3Cd38F9830d9ECF58b51B77721b`, on Base (`eip155:8453`), in USDC, for no more than the route's published list price. Anything else is refused locally and nothing is signed.
+
+**Outbound channels.** `saferead_*`, `docread_convert` with `url`, AskHuman/CommandGuard webhooks and `callback_url` send data to hosts the model chooses. If the agent also handles private data, call `trifectagate_check` before those tools, or drop them with `GRINDFREE_TOOLS`.
+
+**Keys.** Prefer `WARD_PASS`. If you use `X402_PRIVATE_KEY`, make it a dedicated wallet holding only a few dollars of USDC. The generic `PRIVATE_KEY` env is ignored unless `GRINDFREE_USE_PRIVATE_KEY=1` (deprecated).
 
 ## Daily safe digest recipe
 

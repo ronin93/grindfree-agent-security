@@ -1,15 +1,20 @@
 {
   "name": "@grindfree/agent-security-mcp",
-  "version": "0.13.2",
-  "description": "MCP server for AI agent security and crypto wallet screening over x402 (USDC on Base): prompt-injection screening, shell/SQL command safety, safe web and PDF reading, human approval, exfiltration gates, wallet balances, and OFAC sanctions / address labels. 28 tools, caller's wallet or prepaid Ward Pass; never GrindFree keys",
+  "version": "0.14.0",
+  "description": "MCP server for AI agent security and crypto wallet screening over x402 (USDC on Base): prompt-injection screening, shell/SQL command safety, safe web and PDF reading, human approval, exfiltration gates, wallet balances, and OFAC sanctions / address labels. 28 tools, caller's wallet or prepaid Ward Pass; payee- and price-pinned payments, opt-in sandboxed file reads; never GrindFree keys",
   "type": "module",
   "bin": {
     "grindfree-agent-security-mcp": "src/index.js"
   },
   "main": "./src/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "files": [
     "src",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md",
+    "npm-shrinkwrap.json"
   ],
   "engines": {
     "node": ">=20"
@@ -97,11 +102,11 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
-    "@x402/evm": "^2.29.0",
-    "@x402/fetch": "^2.29.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@x402/evm": "^2.30.0",
+    "@x402/fetch": "^2.30.0",
     "viem": "^2.57.16",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "mcpName": "io.github.ronin93/grindfree-agent-security",
   "repository": {

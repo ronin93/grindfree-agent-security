@@ -7,19 +7,19 @@
     "url": "https://github.com/ronin93/grindfree-agent-security",
     "source": "github"
   },
-  "version": "0.13.2",
+  "version": "0.14.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@grindfree/agent-security-mcp",
-      "version": "0.13.2",
+      "version": "0.14.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "X402_PRIVATE_KEY",
-          "description": "Caller's own Base USDC EVM private key (0x\u2026). Used only by the local MCP host to settle x402 payments. Never a GrindFree key; never commit this value. Optional if WARD_PASS is set.",
+          "description": "Caller's own Base USDC EVM private key (0x\u2026), ideally a dedicated wallet holding only a few dollars. Used only by the local MCP host to settle x402 payments, and only to GrindFree's payTo at each route's list price. Never a GrindFree key; never commit this value. Optional if WARD_PASS is set.",
           "isRequired": false,
           "isSecret": true
         },
@@ -28,6 +28,18 @@
           "description": "Optional prepaid Ward Pass token (wp_\u2026) from https://wardpass.grindfree.net: $1 = $1 of calls on every Ward, debited only on HTTP 200. Used instead of X402_PRIVATE_KEY when set.",
           "isRequired": false,
           "isSecret": true
+        },
+        {
+          "name": "GRINDFREE_FILE_ROOTS",
+          "description": "Optional. Folders (':'-separated; ';' on Windows) that docshield_scan / docread_* may read local files from. Unset = local path input disabled. Secret, hidden and key files are always refused.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "GRINDFREE_TOOLS",
+          "description": "Optional comma list of tools to register (wildcards allowed, e.g. promptshield_*,commandguard_*). Unset = all tools.",
+          "isRequired": false,
+          "isSecret": false
         }
       ]
     }

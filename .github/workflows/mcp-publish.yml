@@ -1,0 +1,25 @@
+# Publish @grindfree/agent-security-mcp to npm WITH provenance (npm trusted publishing, GitHub OIDC).
+# Manual only. Needs one-time setup on npmjs.com by the package owner:
+#   npmjs.com -> @grindfree/agent-security-mcp -> Settings -> Trusted publishing -> GitHub Actions:
+#   organization/user "ronin93", repository "grindfree-agent-security", workflow "mcp-publish.yml".
+# Until that is configured this workflow fails at the publish step and nothing is published.
+name: mcp-publish
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: "https://registry.npmjs.org" }
+      - run: npm install -g npm@latest
+      - run: npm ci --no-audit --no-fund --workspaces=false
+        working-directory: mcp-server
+      - run: npm test
+        working-directory: mcp-server
+      - run: npm publish --provenance --access public --workspaces=false
+        working-directory: mcp-server
