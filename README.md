@@ -76,7 +76,7 @@ Pay-per-call agent security APIs on **Base**:
 - **Price guarantee:** prices will not increase without at least 30 days' notice, published in each service's `/pricing.json` (`price_guarantee: {no_increase_without_notice_days: 30, since: "2026-11-20"}`) and `llms.txt`.
 - **Only success is charged:** 4xx/5xx responses are never settled. All prices are fixed per call or per URL, far below the common $1-per-payment client cap.
 - **What $1 buys:** 500 safe page reads, 1,000 plain fetches, 500 watched pages, 100 ShipCheck CI runs, 1,000 shell-command checks, 250 document scans, 33 human approvals.
-- **Proof:** all 16 previously listed GrindFree routes are graded A by [SettleWatch](https://settlewatch.com) (independent settlement and uptime monitor, Nov 19 2026); SafeRead removed 129/129 hidden injections with 0/23 false positives in the [open benchmark](benchmarks/hidden-injection/) (rules were tuned on that corpus; 65% and 72% on untuned hold-out sets).
+- **Proof:** all 16 previously listed GrindFree routes are graded A by [SettleWatch](https://settlewatch.com) (independent settlement and uptime monitor, Nov 19 2026); SafeRead removed 129/129 hidden injections with 0/23 false positives in the [open benchmark](benchmarks/hidden-injection/) (rules were tuned on that corpus; 65% and 72% on untuned hold-out sets). More: [WireShield leak/exfil benchmark vs LLM Guard](docs/wireshield-benchmark.md) and [Ward output examples](docs/ward-proof.md).
 
 ### Recipes
 
